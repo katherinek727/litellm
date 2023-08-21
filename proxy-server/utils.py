@@ -1,52 +1,14 @@
-from flask import Flask, request, jsonify, abort
-from flask_cors import CORS
-import traceback
-import litellm
 
 from litellm import completion 
 import os, dotenv
+import json
 dotenv.load_dotenv()
-
-######### LOGGING ###################
-# log your data to slack, supabase
-litellm.success_callback=["slack", "supabase"] # set .env SLACK_API_TOKEN, SLACK_API_SECRET, SLACK_API_CHANNEL, SUPABASE 
-
-######### ERROR MONITORING ##########
-# log errors to slack, sentry, supabase
-litellm.failure_callback=["slack", "sentry", "supabase"] # .env SENTRY_API_URL
-
-app = Flask(__name__)
-CORS(app)
-
-@app.route('/')
-def index():
-    return 'received!', 200
-
-@app.route('/chat/completions', methods=["POST"])
-def api_completion():
-    data = request.json
-    try:
-        # pass in data to completion function, unpack data
-        response = completion(**data)
-    except Exception as e:
-        # call handle_error function
-        return handle_error(data)
-    return response, 200
-
-@app.route('/get_models', methods=["POST"])
-def get_models():
-    try:
-        return litellm.model_list
-    except Exception as e:
-        traceback.print_exc()
-        response = {"error": str(e)}
-    return response, 200
-
-if __name__ == "__main__":
-  from waitress import serve
-  serve(app, host="0.0.0.0", port=5000, threads=500)
-
 ############### Advanced ##########################
+
+########### streaming ############################
+def generate_responses(response):
+    for chunk in response:
+        yield json.dumps({"response": chunk}) + "\n"
 
 ################ ERROR HANDLING #####################
 # implement model fallbacks, cooldowns, and retries
@@ -81,26 +43,6 @@ def handle_error(data):
 ########### Pricing is tracked in Supabase ############
 
 
-
-############ Caching ###################################
-# make a new endpoint with caching
-# This Cache is built using ChromaDB
-# it has two functions add_cache() and get_cache()
-@app.route('/chat/completions', methods=["POST"])
-def api_completion_with_cache():
-    data = request.json
-    try:
-        cache_response = get_cache(data['messages'])
-        if cache_response!=None:
-            return cache_response
-        # pass in data to completion function, unpack data
-        response = completion(**data) 
-
-        # add to cache 
-    except Exception as e:
-        # call handle_error function
-        return handle_error(data)
-    return response, 200
 
 import uuid
 cache_collection = None
